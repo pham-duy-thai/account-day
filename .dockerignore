@@ -1,0 +1,9 @@
+.local
+.env*
+node_modules
+.next
+.git
+*.dump
+*.enc
+*.tsbuildinfo
+package-lock.json

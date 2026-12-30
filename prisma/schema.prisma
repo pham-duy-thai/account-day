@@ -1,0 +1,101 @@
+generator client {
+ provider = "prisma-client-js"
+}
+datasource db {
+ provider = "postgresql"
+ url = env("DATABASE_URL")
+}
+model Couple {
+ id String @id @default(cuid())
+ profile Json?
+ revision Int @default(0)
+ invite String? @unique
+ until DateTime?
+ users User[]
+ items Item[]
+ messages Message[]
+ archives Archive[]
+}
+model User {
+ id String @id @default(cuid())
+ email String @unique
+ password String
+ recovery String?
+ verified Boolean @default(false)
+ coupleId String
+ couple Couple @relation(fields:[coupleId], references:[id], onDelete:Cascade)
+ second Boolean @default(false)
+ sessions Session[]
+ archives Archive[]
+ @@unique([coupleId,second])
+}
+model Archive {
+ userId String
+ coupleId String
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ couple Couple @relation(fields:[coupleId],references:[id],onDelete:Cascade)
+ created DateTime @default(now())
+ @@id([userId,coupleId])
+}
+model MailCode {
+ email String @id
+ digest String
+ expires DateTime
+ created DateTime @default(now())
+}
+model Session {
+ hash String @id
+ expires DateTime
+ device String @default("")
+ created DateTime @default(now())
+ push String?
+ userId String
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+}
+model Item {
+ id String @id @default(cuid())
+ coupleId String
+ couple Couple @relation(fields:[coupleId],references:[id],onDelete:Cascade)
+ kind String
+ body String
+ date String
+ image String?
+ done Boolean @default(false)
+ favorite Boolean @default(false)
+ place String @default("")
+ category String @default("")
+ deleted DateTime?
+ second Boolean
+ created DateTime @default(now())
+ @@index([coupleId,created])
+}
+model Photo {
+ id String @id @default(cuid())
+ coupleId String
+ bytes Bytes
+}
+model Message {
+ id String @id @default(cuid())
+ coupleId String
+ couple Couple @relation(fields:[coupleId],references:[id],onDelete:Cascade)
+ second Boolean
+ body String
+ created DateTime @default(now())
+ reply String?
+ mime String?
+ seen Boolean @default(false)
+ delivered Boolean @default(false)
+ edited Boolean @default(false)
+ removed Boolean @default(false)
+ pinned Boolean @default(false)
+ firstReaction String?
+ secondReaction String?
+ file ChatFile?
+ @@index([coupleId,created])
+ @@index([coupleId,pinned,created])
+}
+model ChatFile {
+ id String @id
+ message Message @relation(fields:[id],references:[id],onDelete:Cascade)
+ bytes Bytes
+}
