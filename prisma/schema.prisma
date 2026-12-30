@@ -5,7 +5,24 @@ datasource db {
  provider = "postgresql"
  url = env("DATABASE_URL")
 }
+model AdminEvent {
+ id String @id @default(cuid())
+ at DateTime @default(now())
+ actor String
+ target String
+ action String
+ note String
+ @@index([at])
+}
+model AppSettings {
+ id Int @id
+ registration Boolean @default(true)
+ defaultMB Int @default(0)
+}
 model Couple {
+ createdAt DateTime?
+ pairedAt DateTime?
+ quotaMB Int @default(0)
  id String @id @default(cuid())
  profile Json?
  revision Int @default(0)
@@ -14,7 +31,20 @@ model Couple {
  users User[]
  items Item[]
  messages Message[]
+ calls CallLog[]
  archives Archive[]
+}
+model CallLog {
+ id String @id @default(cuid())
+ coupleId String
+ couple Couple @relation(fields:[coupleId],references:[id],onDelete:Cascade)
+ second Boolean
+ video Boolean
+ started DateTime
+ answered DateTime?
+ ended DateTime @default(now())
+ declined Boolean @default(false)
+ @@index([coupleId,started])
 }
 model User {
  id String @id @default(cuid())
@@ -22,6 +52,14 @@ model User {
  password String
  recovery String?
  verified Boolean @default(false)
+ admin Boolean @default(false)
+ suspended Boolean @default(false)
+ suspendedUntil DateTime?
+ reason String?
+ registeredAt DateTime?
+ lastLogin DateTime?
+ lastSeen DateTime?
+ callsRead DateTime?
  coupleId String
  couple Couple @relation(fields:[coupleId], references:[id], onDelete:Cascade)
  second Boolean @default(false)
@@ -49,8 +87,14 @@ model Session {
  device String @default("")
  created DateTime @default(now())
  push String?
+ pin String?
+ unlockedUntil DateTime?
+ locked Boolean @default(false)
+ failures Int @default(0)
  userId String
  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ @@index([userId,expires])
+ @@index([expires])
 }
 model Item {
  id String @id @default(cuid())
@@ -68,6 +112,7 @@ model Item {
  second Boolean
  created DateTime @default(now())
  @@index([coupleId,created])
+ @@index([deleted])
 }
 model Photo {
  id String @id @default(cuid())

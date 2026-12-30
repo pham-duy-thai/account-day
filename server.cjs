@@ -14,8 +14,12 @@ const hostname = arg('-H', '127.0.0.1')
 const origin = process.env.APP_ORIGIN || 'http://localhost:' + port
 process.env.APP_ORIGIN = origin
 const { originFor } = require('./origins.cjs')
-const app = require('next')({ dev, hostname, port })
+// Next's dev handler attaches an automatic upgrade listener on the first HTTP
+// request. Route only non-chat upgrades to it so it cannot close /chat.
+const devUpgrades = dev ? http.createServer() : undefined
+const app = require('next')({ dev, hostname, port, httpServer: devUpgrades })
 const db = new PrismaClient()
+const { lockRoom, checkQuota } = require('./quota.cjs')
 const wss = new WebSocketServer({ noServer: true, maxPayload: 16384 })
 const rooms = new Map()
 const calls = new Map()
@@ -23,6 +27,13 @@ function hangup(room, call) {
   if (calls.get(room) !== call) return
   clearTimeout(call.timer)
   calls.delete(room)
+  db.callLog.create({
+    data: {
+      coupleId: room, second: call.from.second, video: call.video,
+      started: call.started, answered: call.answered, declined: !!call.declined,
+    },
+  }).then(() => publish(room, { type: 'refresh' }))
+    .catch(() => console.warn('Không lưu được cuộc gọi'))
   for (const peer of rooms.get(room) || [])
     send(peer, { type: 'call', signal: 'end', key: call.key })
 }
@@ -36,9 +47,9 @@ async function signal(ws, user, payload) {
     const peers = [...(rooms.get(room) || [])].filter(
       (p) => p.second !== ws.second && p.readyState === 1,
     )
-    if (!peers.length) return send(ws, { type: 'call', signal: 'end', key })
-    call = { key, from: ws, to: null }
+    call = { key, from: ws, to: null, video: !!value?.video, started: new Date() }
     calls.set(room, call)
+    if (!peers.length) return hangup(room, call)
     call.timer = setTimeout(() => hangup(room, call), 40000)
     for (const peer of peers) {
       const u = await member(peer.hash)
@@ -50,6 +61,7 @@ async function signal(ws, user, payload) {
   if (!call || key !== call.key) return
   if (signal === 'answer' && ws.second !== call.from.second && !call.to) {
     call.to = ws
+    call.answered = new Date()
     clearTimeout(call.timer)
     for (const p of rooms.get(room) || [])
       if (p !== ws && p !== call.from)
@@ -62,8 +74,10 @@ async function signal(ws, user, payload) {
     (ws === call.from ||
       ws === call.to ||
       (!call.to && ws.second !== call.from.second))
-  )
+  ) {
+    call.declined = !call.to && ws.second !== call.from.second
     hangup(room, call)
+  }
 }
 const hashOf = (req) =>
   createHash('sha256')
@@ -74,7 +88,10 @@ const hashOf = (req) =>
     .digest('hex')
 async function member(hash) {
   const session = await db.session.findFirst({
-    where: { hash, expires: { gt: new Date() } },
+    where: {
+      hash, user: { suspended: false }, locked: false, expires: { gt: new Date() },
+      OR: [{ pin: null }, { unlockedUntil: { gt: new Date() } }],
+    },
     select: {
       user: {
         select: {
@@ -110,7 +127,7 @@ function presence(room) {
 }
 
 const { push } = require('./push.cjs')
-async function page(user, { before, query, pins, around } = {}) {
+async function page(user, { before, query, pins, media, around } = {}) {
   const where = { coupleId: user.coupleId }
   if (before || around) {
     const anchor = await db.message.findUniqueOrThrow({
@@ -132,6 +149,7 @@ async function page(user, { before, query, pins, around } = {}) {
       mode: 'insensitive',
     }
   if (pins) where.pinned = true
+  if (media) { where.mime = {not:null}; where.removed = false }
   const rows = await db.message.findMany({
     where,
     take: 41,
@@ -161,7 +179,7 @@ async function create(user, body, reply, file, nonce) {
           .digest('hex')
       : undefined
   try {
-    message = await db.message.create({
+    const insert = client => client.message.create({
       data: {
         coupleId,
         second,
@@ -172,6 +190,12 @@ async function create(user, body, reply, file, nonce) {
         file: file ? { create: { bytes: file.bytes } } : undefined,
       },
     })
+    message = file ? await db.$transaction(async tx => {
+      await lockRoom(tx, coupleId)
+      const saved = await insert(tx)
+      await checkQuota(tx, coupleId)
+      return saved
+    }) : await insert(db)
   } catch (e) {
     if (e.code === 'P2002' && id) return id
     throw e
@@ -443,24 +467,10 @@ async function media(req, res, url) {
   res.end()
 }
 
+const { clearTrash } = require('./trash.cjs')
 async function cleanup() {
   await db.session.deleteMany({ where: { expires: { lt: new Date() } } })
-  const cutoff = new Date(Date.now() - 30 * 86400000)
-  await db.$transaction(async (tx) => {
-    const items = await tx.item.findMany({
-      where: { deleted: { lt: cutoff } },
-      take: 200,
-    })
-    for (const item of items) {
-      const gone = await tx.item.deleteMany({
-        where: { id: item.id, deleted: { lt: cutoff } },
-      })
-      if (gone.count && item.image)
-        await tx.photo.deleteMany({
-          where: { id: item.image, coupleId: item.coupleId },
-        })
-    }
-  })
+  await clearTrash(db)
 }
 setInterval(
   () => cleanup().catch(() => console.warn('Chưa dọn được dữ liệu hết hạn')),
@@ -503,14 +513,14 @@ app.prepare().then(() => {
       return res.end()
     }
     if (url.pathname === '/chat-file')
-      return media(req, res, url).catch(() => {
-        res.statusCode = 400
+      return media(req, res, url).catch((error) => {
+        res.statusCode = error.message === 'quota' ? 413 : 400
         res.end()
       })
     if (req.method === 'POST' && url.pathname === '/api')
       res.on('finish', async () => {
         try {
-          if (res.statusCode !== 200) return
+          if (res.statusCode !== 200 || url.searchParams.has('activity')) return
           const user = await member(hashOf(req))
           if (user) await publish(user.coupleId, { type: 'refresh' })
         } catch {}
@@ -519,7 +529,10 @@ app.prepare().then(() => {
   })
   server.on('upgrade', async (req, socket, head) => {
     if (rate(req, 80, 'upgrade')) return socket.destroy()
-    if (req.url !== '/chat') return upgrade(req, socket, head)
+    if (req.url !== '/chat') {
+      if (devUpgrades?.listenerCount('upgrade')) return devUpgrades.emit('upgrade', req, socket, head)
+      return upgrade(req, socket, head)
+    }
     socket.on('error', () => socket.destroy())
     try {
       const hash = hashOf(req)

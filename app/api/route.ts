@@ -2,10 +2,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { PrismaClient } from '@prisma/client'
 import { randomBytes, createHash, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
+import { imageError, iso, minPasswordLength } from '../shared'
+import { checkQuota, lockRoom } from '../../quota.cjs'
+import { dashboard, manage, exportAccounts } from './admin'
+import { download, erase, storage } from './account'
 import sharp from 'sharp'
 import { allowed, publicKey } from '../../push.cjs'
 import { originFor } from '../../origins.cjs'
-const today = () => new Date(Date.now() + 25200000).toISOString().slice(0, 10)
+const today = () => iso(Date.now())
 
 const globalDb = globalThis as typeof globalThis & { love?: PrismaClient }
 const db = (globalDb.love ??= new PrismaClient())
@@ -27,22 +31,67 @@ const day = (s: string) =>
     ? s
     : invalid()
 const session = (r: NextRequest) => hash(r.cookies.get('love')?.value || '')
-async function user(r: NextRequest) {
-  return (
-    await db.session.findFirst({
-      where: { hash: session(r), expires: { gt: new Date() } },
-      include: { user: true },
-    })
-  )?.user
+async function currentSession(r: NextRequest) {
+  const device = await db.session.findFirst({
+    where: {
+      hash: session(r),
+      user: { suspended: false },
+      expires: { gt: new Date() },
+    },
+    include: { user: true },
+  })
+  if (
+    device?.pin &&
+    (!device.unlockedUntil || device.unlockedUntil.getTime() <= Date.now())
+  )
+    device.locked = true
+  return device
 }
+const deadline = () => new Date(Date.now() + 300000)
 const mailEnabled = () =>
   !!(process.env.MAIL_WEBHOOK?.startsWith('https://') && process.env.MAIL_TOKEN)
 export async function GET(r: NextRequest) {
   if (r.nextUrl.searchParams.has('config'))
     return reply({ mail: mailEnabled() })
   try {
-    const me = await user(r)
+    const device = await currentSession(r)
+    if (device?.locked) return fail('Ứng dụng đã khóa.', 423)
+    const me = device?.user
     if (!me) return fail('Vui lòng đăng nhập.', 401)
+    if (
+      (!r.nextUrl.search || r.nextUrl.searchParams.has('admin')) &&
+      (!me.lastSeen || Date.now() - me.lastSeen.getTime() > 20000)
+    )
+      await db.user.updateMany({
+        where: { id: me.id },
+        data: { lastSeen: new Date() },
+      })
+    if (r.nextUrl.searchParams.has('admin')) {
+      if (!me.admin) return fail('Bạn không có quyền quản trị.', 403)
+      const result = await dashboard(db, r.nextUrl.searchParams)
+      if (r.nextUrl.searchParams.has('excel')) {
+        await db.adminEvent.create({
+          data: {
+            actor: me.email,
+            target: 'Tài khoản',
+            action: 'excel',
+            note: String(result.total),
+          },
+        })
+        return exportAccounts(result.users)
+      }
+      return reply({
+        self: me.id,
+        email: me.email,
+        hasPin: !!device.pin,
+        mail: mailEnabled(),
+        ...result,
+      })
+    }
+    if (r.nextUrl.searchParams.has('paired')) {
+      const count = await db.user.count({ where: { coupleId: me.coupleId } })
+      return reply({ paired: count === 2 })
+    }
     const archive = r.nextUrl.searchParams.get('archive')
     const coupleId = archive || me.coupleId
     if (
@@ -52,6 +101,9 @@ export async function GET(r: NextRequest) {
       }))
     )
       return fail('Không tìm thấy bản lưu.', 404)
+    if (r.nextUrl.searchParams.has('storage'))
+      return reply(await storage(db, coupleId))
+    const zip = r.nextUrl.searchParams.has('zip')
     const attachment = r.nextUrl.searchParams.get('file')
     if (archive && attachment) {
       const m = await db.message.findUnique({
@@ -100,17 +152,31 @@ export async function GET(r: NextRequest) {
       },
     })
 
+    const currentDate = today()
     const items = data.items.map((item) =>
-      item.kind === 'letter' && item.date > today()
+      item.kind === 'letter' && item.date > currentDate
         ? { ...item, body: '', locked: true }
         : item,
     )
-    if (archive || r.nextUrl.searchParams.has('export')) {
+    if (archive || zip || r.nextUrl.searchParams.has('export')) {
       const messages = await db.message.findMany({
         where: { coupleId, removed: false },
         orderBy: { created: 'asc' },
       })
+      const calls = await db.callLog.findMany({
+        where: { coupleId },
+        orderBy: { started: 'desc' },
+      })
+      if (zip)
+        return download(db, coupleId, {
+          profile: data.profile,
+          items,
+          messages,
+          calls,
+        })
       const result = reply({
+        ...(archive ? { hasPin: !!device.pin } : {}),
+        calls,
         profile: data.profile,
         items: items.filter((x) => !x.deleted),
         messages,
@@ -133,6 +199,15 @@ export async function GET(r: NextRequest) {
       current: x.hash === session(r),
     }))
     return reply({
+      admin: me.admin,
+      callsRead: me.callsRead,
+      space: coupleId,
+      hasPin: !!device.pin,
+      calls: await db.callLog.findMany({
+        where: { coupleId },
+        orderBy: { started: 'desc' },
+        take: 50,
+      }),
       archives: await db.archive.findMany({
         where: { userId: me.id },
         select: { coupleId: true, created: true },
@@ -156,20 +231,36 @@ const attempts = new Map<string, number>()
 export async function POST(r: NextRequest) {
   try {
     const origin = originFor(r.headers.get('host'))
-    if (!origin || r.headers.get('origin') !== origin || r.headers.get('x-love') !== '1')
+    if (
+      !origin ||
+      r.headers.get('origin') !== origin ||
+      r.headers.get('x-love') !== '1'
+    )
       return fail('Nguồn yêu cầu không hợp lệ.', 403)
     if (Number(r.headers.get('content-length')) > 13000000)
       return fail('Ảnh quá lớn.')
     const f = await r.formData()
+    const error = imageError(f)
+    if (error) return fail(error)
     const read = (key: string, n = 100, required = false) => {
       const v = String(f.get(key) ?? '').trim()
       return v.length > n || (!v && required) ? invalid() : v
     }
     const op = read('op')
-    if (op === 'mail') {
+    if (op === 'mail' || op === 'adminMail') {
       if (!mailEnabled()) return fail('Máy chủ chưa cấu hình gửi email.')
       const email = read('email', 254, true).toLowerCase()
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return invalid()
+      let actor = ''
+      if (op === 'adminMail') {
+        const session = await currentSession(r)
+        if (!session?.user.admin || session.locked)
+          return fail('Không có quyền.', 403)
+        const target = await db.user.findUnique({ where: { email } })
+        if (!target?.verified || target.admin)
+          return fail('Cần email thành viên đã xác minh.')
+        actor = session.user.email
+      }
       const old = await db.mailCode.findUnique({ where: { email } })
       if (old && Date.now() - old.created.getTime() < 60000)
         return fail('Vui lòng đợi một phút trước khi gửi lại.')
@@ -202,6 +293,10 @@ export async function POST(r: NextRequest) {
         }),
       })
       if (!sent.ok) return fail('Dịch vụ email chưa sẵn sàng.', 503)
+      if (actor)
+        await db.adminEvent.create({
+          data: { actor, target: email, action: 'adminMail', note: '' },
+        })
       return reply({ notice: 'Kiểm tra email để lấy mã xác thực.' })
     }
     async function consume(email: string, code: string) {
@@ -217,10 +312,14 @@ export async function POST(r: NextRequest) {
         pass = String(f.get('password') || '')
       if (
         !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ||
-        pass.length < 10 ||
+        pass.length < minPasswordLength ||
         pass.length > 128
       )
-        return fail('Nhập email hợp lệ và mật khẩu từ 10 đến 128 ký tự.')
+        return fail(
+          'Nhập email hợp lệ và mật khẩu từ ' +
+            minPasswordLength +
+            ' đến 128 ký tự.',
+        )
       if ((attempts.get(email) || 0) >= 10)
         return fail('Vui lòng thử lại sau một phút.', 429)
       if (!attempts.has(email)) setTimeout(() => attempts.delete(email), 60000)
@@ -263,7 +362,31 @@ export async function POST(r: NextRequest) {
           )
         )
           return fail('Email hoặc mật khẩu không đúng.', 401)
+        if (existing.suspended) {
+          if (
+            !existing.suspendedUntil ||
+            existing.suspendedUntil.getTime() > Date.now()
+          )
+            return fail(
+              'Tài khoản đang bị tạm khóa.' +
+                (existing.suspendedUntil
+                  ? ' Đến ' +
+                    existing.suspendedUntil.toLocaleString('vi-VN', {
+                      timeZone: 'Asia/Ho_Chi_Minh',
+                    })
+                  : '') +
+                (existing.reason ? ' · ' + existing.reason : ''),
+              403,
+            )
+          await db.user.update({
+            where: { id: existing.id, suspendedUntil: existing.suspendedUntil },
+            data: { suspended: false, suspendedUntil: null, reason: null },
+          })
+        }
       } else {
+        const config = await db.appSettings.findUnique({ where: { id: 1 } })
+        if (config && !config.registration)
+          return fail('Hệ thống tạm ngừng nhận đăng ký mới.', 403)
         if (existing) return fail('Email đã được đăng ký.')
         if (mailEnabled() && !(await consume(email, read('proof'))))
           return fail('Mã xác thực email không đúng hoặc đã hết hạn.')
@@ -272,14 +395,20 @@ export async function POST(r: NextRequest) {
           const couple = invite
             ? await tx.couple.update({
                 where: { invite: hash(invite), until: { gt: new Date() } },
-                data: { invite: null, until: null },
+                data: { invite: null, until: null, pairedAt: new Date() },
               })
-            : await tx.couple.create({ data: {} })
+            : await tx.couple.create({
+                data: {
+                  createdAt: new Date(),
+                  quotaMB: config?.defaultMB || 0,
+                },
+              })
           return tx.user.create({
             data: {
               email,
               password,
               verified: mailEnabled(),
+              registeredAt: new Date(),
               coupleId: couple.id,
               second: !!invite,
             },
@@ -288,6 +417,10 @@ export async function POST(r: NextRequest) {
       }
       const raw = token(),
         maxAge = 30 * 86400
+      await db.user.update({
+        where: { id: account.id, suspended: false },
+        data: { lastLogin: new Date(), lastSeen: new Date() },
+      })
       await db.session.create({
         data: {
           hash: hash(raw),
@@ -306,8 +439,108 @@ export async function POST(r: NextRequest) {
       })
       return res
     }
-    const me = await user(r)
+    const device = await currentSession(r)
+    const me = device?.user
     if (!me) return fail('Phiên đã hết hạn.', 401)
+    if (device.locked && !['unlock', 'logout'].includes(op))
+      return fail('Ứng dụng đã khóa.', 423)
+    if (op === 'callsRead') {
+      await db.user.update({
+        where: { id: me.id },
+        data: { callsRead: new Date() },
+      })
+      return reply()
+    }
+    if (op === 'admin') {
+      if (!me.admin) return fail('Bạn không có quyền quản trị.', 403)
+      const password = String(f.get('old') || '')
+      const key = 'admin:' + me.id
+      if ((attempts.get(key) || 0) >= 5)
+        return fail('Vui lòng thử lại sau một phút.', 429)
+      if (!attempts.has(key)) setTimeout(() => attempts.delete(key), 60000)
+      const [salt, digest] = me.password.split('.')
+      attempts.set(key, (attempts.get(key) || 0) + 1)
+      if (
+        password.length > 128 ||
+        !timingSafeEqual(
+          (await promisify(scrypt)(password, salt, 64)) as Buffer,
+          Buffer.from(digest, 'hex'),
+        )
+      )
+        return fail('Mật khẩu quản trị không đúng.')
+      attempts.set(key, 0)
+      const ok = await manage(
+        db,
+        device.hash,
+        me.password,
+        read('target'),
+        read('action'),
+        f,
+      )
+      return ok
+        ? reply()
+        : fail('Không thể áp dụng thay đổi. Hãy tải lại danh sách.', 409)
+    }
+    if (op === 'active' && device.pin) {
+      await db.session.updateMany({
+        where: {
+          hash: device.hash,
+          pin: device.pin,
+          locked: false,
+          unlockedUntil: { gt: new Date() },
+        },
+        data: { unlockedUntil: deadline() },
+      })
+      return reply()
+    }
+    if (op === 'lock' && device.pin) {
+      await db.session.update({
+        where: { hash: device.hash },
+        data: { locked: true },
+      })
+      return reply()
+    }
+    if (['setPin', 'unlock', 'disablePin'].includes(op)) {
+      const pin = read('pin', 6)
+      if (!/^\d{6}$/.test(pin)) return fail('PIN gồm 6 chữ số.')
+      if (op === 'setPin') {
+        if (device.pin || pin !== read('repeat'))
+          return fail('Mã PIN không trùng khớp.')
+        const salt = token()
+        const digest = (await promisify(scrypt)(pin, salt, 64)) as Buffer
+        await db.session.update({
+          where: { hash: device.hash, pin: null },
+          data: {
+            pin: salt + '.' + digest.toString('hex'),
+            unlockedUntil: deadline(),
+            failures: 0,
+          },
+        })
+        return reply({ notice: 'Đã bật PIN cho phiên này.' })
+      }
+      if (!device.pin || (op === 'unlock' && !device.locked)) return invalid()
+      const attempt = await db.session.updateMany({
+        where: { hash: device.hash, failures: { lt: 5 }, pin: device.pin },
+        data: { failures: { increment: 1 } },
+      })
+      if (!attempt.count)
+        return fail('Hết lượt thử. Hãy đăng xuất và đăng nhập lại.', 429)
+      const [salt, key] = device.pin.split('.')
+      const digest = (await promisify(scrypt)(pin, salt, 64)) as Buffer
+      if (!timingSafeEqual(digest, Buffer.from(key, 'hex')))
+        return fail('PIN không đúng.')
+      await db.session.update({
+        where: { hash: device.hash, pin: device.pin },
+        data: {
+          locked: false,
+          failures: 0,
+          ...(op === 'disablePin'
+            ? { pin: null, unlockedUntil: null }
+            : { unlockedUntil: deadline() }),
+        },
+      })
+      return reply()
+    }
     const coupleId = me.coupleId,
       where = { id: coupleId }
 
@@ -338,14 +571,15 @@ export async function POST(r: NextRequest) {
       })
       return reply()
     }
-    if (['password', 'recoveryKey', 'unlink', 'join'].includes(op)) {
+    if (['password', 'recoveryKey', 'unlink', 'join', 'erase'].includes(op)) {
       const pass = String(f.get('next') || ''),
         old = String(f.get('old') || '')
       if (
-        (op === 'password' && (pass.length < 10 || pass.length > 128)) ||
+        (op === 'password' &&
+          (pass.length < minPasswordLength || pass.length > 128)) ||
         old.length > 128
       )
-        return fail('Mật khẩu mới cần 10–128 ký tự.')
+        return fail('Mật khẩu mới cần ' + minPasswordLength + '–128 ký tự.')
       if ((attempts.get(me.email) || 0) >= 10)
         return fail('Vui lòng thử lại sau một phút.', 429)
       if (!attempts.has(me.email))
@@ -359,6 +593,18 @@ export async function POST(r: NextRequest) {
         )
       )
         return fail('Mật khẩu hiện tại không đúng.')
+      if (op === 'erase') {
+        if (me.admin)
+          return fail(
+            'Hãy chuyển quyền và nhờ quản trị viên khác hạ quyền trước khi xóa.',
+          )
+        if (read('confirm', 254) !== me.email)
+          return fail('Nhập đúng email để xác nhận.')
+        await erase(db, me)
+        const res = reply()
+        res.cookies.delete('love')
+        return res
+      }
       if (op === 'unlink' || op === 'join') {
         await db.$transaction(
           async (tx) => {
@@ -378,7 +624,7 @@ export async function POST(r: NextRequest) {
                       until: { gt: new Date() },
                       users: { none: { second: true } },
                     },
-                    data: { invite: null, until: null },
+                    data: { invite: null, until: null, pairedAt: new Date() },
                   })
                 : null
             if (destination?.id === coupleId) return invalid()
@@ -388,7 +634,16 @@ export async function POST(r: NextRequest) {
             })
             for (const member of members) {
               await tx.archive.create({ data: { userId: member.id, coupleId } })
-              const room = destination || (await tx.couple.create({ data: {} }))
+              const room =
+                destination ||
+                (await tx.couple.create({
+                  data: {
+                    createdAt: new Date(),
+                    quotaMB:
+                      (await tx.appSettings.findUnique({ where: { id: 1 } }))
+                        ?.defaultMB || 0,
+                  },
+                }))
               await tx.user.update({
                 where: { id: member.id, coupleId },
                 data: { coupleId: room.id, second: !!destination },
@@ -428,6 +683,16 @@ export async function POST(r: NextRequest) {
       return reply({
         notice: 'Đã đổi mật khẩu và đăng xuất các thiết bị khác.',
       })
+    }
+    if (op === 'emptyTrash') {
+      await db.$transaction(async (tx) => {
+        const gone = await tx.$queryRaw<{ image: string | null }[]>`
+          DELETE FROM "Item" WHERE "coupleId"=${coupleId} AND deleted IS NOT NULL
+          RETURNING image`
+        const images = gone.map((row) => row.image).filter(Boolean)
+        await tx.photo.deleteMany({ where: { coupleId, id: { in: images } } })
+      })
+      return reply({ notice: 'Đã dọn thùng rác.' })
     }
     if (op === 'cancelInvite') {
       await db.couple.update({ where, data: { invite: null, until: null } })
@@ -475,12 +740,27 @@ export async function POST(r: NextRequest) {
         return fail('Ngày bắt đầu phải là hôm nay hoặc trước đó.')
       const names = [read('a', 50, true), read('b', 50, true)],
         nicks = [read('na', 30), read('nb', 30)]
+      const birthdays = ['ba', 'bb'].map((field) => {
+        const value = read(field)
+        if (value && day(value) > today()) return invalid()
+        return value
+      })
+      const cover = read('cover')
       const pics = await Promise.all([photo('pa', 480), photo('pb', 480)])
       await db.$transaction(
         async (tx) => {
+          await lockRoom(tx, coupleId)
           const current = await tx.couple.findUniqueOrThrow({ where })
           if (current.revision !== Number(read('revision')))
             throw Error('conflict')
+          if (
+            cover &&
+            !(await tx.item.findFirst({
+              where: { coupleId, kind: 'album', image: cover, deleted: null },
+              select: { id: true },
+            }))
+          )
+            return invalid()
           const old = current.profile as { photos: string[] } | null
           const photos = old?.photos || ['', '']
           for (const [i, bytes] of pics.entries())
@@ -493,11 +773,12 @@ export async function POST(r: NextRequest) {
                 await tx.photo.create({ data: { bytes, coupleId } })
               ).id
             }
+          if (pics.some(Boolean)) await checkQuota(tx, coupleId)
           await tx.couple.update({
             where,
             data: {
               revision: { increment: 1 },
-              profile: { names, nicks, photos, start, cover: read('cover') },
+              profile: { names, nicks, photos, start, cover, birthdays },
             },
           })
         },
@@ -526,12 +807,12 @@ export async function POST(r: NextRequest) {
       const files = ['album', 'journal'].includes(kind)
         ? f.getAll('image').filter((x) => x instanceof File && x.size)
         : []
-      if (files.length > 10) return fail('Chọn tối đa 10 ảnh mỗi lần.')
       if (kind === 'album' && !files.length) return fail('Hãy chọn ảnh.')
       const images = []
       for (const file of files) images.push(await photo('image', 1600, file))
       if (!images.length) images.push(null)
       await db.$transaction(async (tx) => {
+        if (files.length) await lockRoom(tx, coupleId)
         for (const bytes of images) {
           const image = bytes
             ? (await tx.photo.create({ data: { bytes, coupleId } })).id
@@ -553,6 +834,7 @@ export async function POST(r: NextRequest) {
             },
           })
         }
+        if (files.length) await checkQuota(tx, coupleId)
       })
     } else if (['delete', 'restore', 'favorite', 'editItem'].includes(op)) {
       const id = read('id')
@@ -568,21 +850,30 @@ export async function POST(r: NextRequest) {
         (!item.deleted || item.deleted.getTime() < Date.now() - 30 * 86400000)
       )
         return invalid()
+      if (op !== 'restore' && item.deleted) return invalid()
       const data =
         op === 'favorite'
           ? { favorite: !item.favorite }
           : op === 'editItem'
             ? { body: read('body', 1500, true) }
             : { deleted: op === 'delete' ? new Date() : null }
-      await db.item.update({ where: { id, coupleId }, data })
+      await db.item.update({
+        where: { id, coupleId, deleted: item.deleted },
+        data,
+      })
     } else if (op === 'toggle') {
       await db.item.update({
-        where: { id: read('id'), coupleId, kind: 'wish' },
+        where: { id: read('id'), coupleId, kind: 'wish', deleted: null },
         data: { done: read('done') === 'true' },
       })
     } else return invalid()
     return reply()
   } catch (e) {
+    if (e instanceof Error && e.message === 'quota')
+      return fail(
+        'Đã vượt hạn mức. Hãy dọn tệp trong Tài khoản → Dung lượng.',
+        413,
+      )
     if (e instanceof Error && e.message === 'conflict')
       return fail(
         'Hồ sơ đã thay đổi từ thiết bị khác. Sao chép phần đang nhập và tải lại trước khi lưu.',

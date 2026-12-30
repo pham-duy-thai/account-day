@@ -1,1 +1,62 @@
-<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ngày Mình Yêu</title><style>body{margin:20vh auto;text-align:center;background:#fff8f4;color:#962346;font:18px system-ui}button{padding:14px 28px;border-radius:30px;background:#962346;color:white;border:0}</style><img src="/love-192.png" width="88" alt=""><h1>Ngày Mình Yêu</h1><p>Đang mất kết nối</p><p id="counter"></p><button onclick="location.reload()">Thử lại</button><script>const date=localStorage.getItem('offlineDate');if(date)document.getElementById('counter').textContent=Math.floor((Date.now()-Date.parse(date+'T00:00:00+07:00'))/86400000)+' ngày bên nhau';window.ononline=()=>location.reload()</script></html>
+<!doctype html>
+<html lang="vi">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><link rel="icon" href="/love-192.png" /><title>Ngày Mình Yêu</title
+  ><style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      min-height: 100dvh;
+      margin: 0;
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      gap: 16px;
+      padding: 24px 16px calc(24px + env(safe-area-inset-bottom));
+      text-align: center;
+      background: #faf7f6;
+      color: #35232e;
+      font: 1rem/1.55 system-ui;
+      text-wrap: balance;
+    }
+    h1,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font:
+        600 clamp(25px, 6vw, 36px) Georgia,
+        serif;
+      color: #a32b50;
+    }
+    button {
+      min-height: 44px;
+      padding: 12px 26px;
+      border-radius: 10px;
+      background: #a32b50;
+      color: white;
+      border: 0;
+      font: inherit;
+      cursor: pointer;
+    }
+    p:empty {
+      display: none;
+    }</style
+  ><img src="/love-192.png" width="88" height="88" alt="" />
+  <h1>Ngày Mình Yêu</h1>
+  <p>Đang mất kết nối</p>
+  <p id="counter"></p>
+  <button onclick="location.reload()">Thử lại</button>
+  <script>
+    const date = localStorage.getItem('offlineDate')
+    if (date)
+      document.getElementById('counter').textContent =
+        Math.floor(
+          (Date.now() - Date.parse(date + 'T00:00:00+07:00')) / 86400000,
+        ) + ' ngày bên nhau'
+    window.ononline = () => location.reload()
+  </script>
+</html>

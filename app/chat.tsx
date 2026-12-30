@@ -1,4 +1,6 @@
 'use client'
+import { Modal } from './ui'
+import { History, type CallRecord } from './features'
 import { useCall } from './call'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -35,6 +37,10 @@ type Msg = {
   secondReaction?: string
 }
 type Props = {
+  seen?: string
+  readCalls: () => void
+  calls: CallRecord[]
+  wallpaper: string
   ice: RTCIceServer[]
   pushKey: string
   pushOn: boolean
@@ -85,6 +91,10 @@ async function notify(title: string, open: () => void) {
   } catch {}
 }
 export default function Chat({
+  calls,
+  seen,
+  readCalls,
+  wallpaper,
   ice,
   pushKey,
   pushOn,
@@ -102,6 +112,7 @@ export default function Chat({
     typingAt = useRef(0),
     list = useRef<HTMLDivElement>(null)
   const recorder = useRef<MediaRecorder | null>(null),
+    micRequest = useRef<symbol | null>(null),
     timer = useRef<number>(0),
     input = useRef<HTMLInputElement>(null)
   const [messages, update] = useState<Msg[]>([]),
@@ -118,7 +129,7 @@ export default function Chat({
     [emoji, palette] = useState(false)
   const [search, find] = useState(false),
     [query, filter] = useState(''),
-    [pins, showPins] = useState(false),
+    [pins, showPins] = useState<boolean | 'media'>(false),
     [alerts, enable] = useState(false)
   const [hasMore, more] = useState(false),
     [results, result] = useState<Msg[]>([]),
@@ -148,6 +159,12 @@ export default function Chat({
       retry = 0,
       typingTimer = 0
     function connect() {
+      if (
+        stopped ||
+        (socket.current && socket.current.readyState < WebSocket.CLOSED)
+      )
+        return
+      clearTimeout(retry)
       const ws = (socket.current = new WebSocket(
         (location.protocol === 'https:' ? 'wss://' : 'ws://') +
           location.host +
@@ -255,6 +272,7 @@ export default function Chat({
       }
       ws.onclose = (event) => {
         if (stopped) return
+        type(false)
         ready(false)
         present(false)
         status(false)
@@ -266,6 +284,11 @@ export default function Chat({
         retry = window.setTimeout(connect, 3500)
       }
     }
+    function offline() {
+      socket.current?.close()
+    }
+    window.addEventListener('offline', offline)
+    window.addEventListener('online', connect)
     function visibility() {
       focus(!document.hidden && document.hasFocus())
     }
@@ -277,10 +300,15 @@ export default function Chat({
     }
     navigator.serviceWorker?.addEventListener('message', openChat)
     visibility()
-    connect()
+    // Skip a transient mount when React replays effects in development.
+    queueMicrotask(connect)
     return () => {
       stopped = true
-      socket.current?.close()
+      window.removeEventListener('offline', offline)
+      window.removeEventListener('online', connect)
+      const ws = socket.current
+      socket.current = null
+      ws?.close()
       clearTimeout(retry)
       clearTimeout(typingTimer)
       navigator.serviceWorker?.removeEventListener('message', openChat)
@@ -336,7 +364,8 @@ export default function Chat({
         op: 'page',
         request: ++request.current,
         query: search ? query.trim() : '',
-        pins,
+        pins: pins === true,
+        media: pins === 'media',
       })
     }, 220)
     return () => {
@@ -385,7 +414,18 @@ export default function Chat({
     if (el && active && !search && !pins && bottom)
       el.scrollTop = el.scrollHeight
   }, [active, messages.length, search, pins])
+  // Keep the latest line visible when the keyboard or an attachment changes the viewport.
+  useEffect(() => {
+    const thread = list.current
+    if (!thread || !active || !bottom || search || pins) return
+    const observer = new ResizeObserver(() => {
+      thread.scrollTop = thread.scrollHeight
+    })
+    observer.observe(thread)
+    return () => observer.disconnect()
+  }, [active, bottom, search, pins])
   function cancelVoice() {
+    micRequest.current = null
     clearTimeout(timer.current)
     const r = recorder.current
     if (r) {
@@ -412,6 +452,10 @@ export default function Chat({
         body: file,
         headers: { 'X-Love': '1' },
       })
+      if (r.status === 413) {
+        warn('Tệp quá lớn hoặc vượt hạn mức lưu trữ.')
+        return false
+      }
       if (!r.ok) throw Error()
       quote('')
       setPreview(undefined)
@@ -429,10 +473,12 @@ export default function Chat({
       recorder.current?.stop()
       return
     }
+    if (micRequest.current) return
+    const requestId = (micRequest.current = Symbol())
     let stream: MediaStream | undefined
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      if (!view.current.active) {
+      if (micRequest.current !== requestId || !view.current.active) {
         stream.getTracks().forEach((t) => t.stop())
         return
       }
@@ -453,6 +499,8 @@ export default function Chat({
       timer.current = window.setTimeout(() => r.stop(), 120000)
     } catch {
       stream?.getTracks().forEach((t) => t.stop())
+      if (micRequest.current !== requestId) return
+      cancelVoice()
       warn(
         'Cần trình duyệt hỗ trợ ghi âm và quyền dùng micrô trên HTTPS hoặc localhost.',
       )
@@ -505,13 +553,21 @@ export default function Chat({
         warn('Không thể thay đổi thông báo. Kiểm tra quyền trong trình duyệt.')
     }
   }
-  const call = useCall(name, ice, emit, online && connected)
+  const call = useCall(name, ice, emit, connected)
   const callRef = useRef(call.receive)
   callRef.current = call.receive
+  const press = useRef<number>(0)
+  useEffect(() => {
+    return () => clearTimeout(press.current)
+  }, [active])
   if (!active) return call.overlay
   const map = new Map([...refs, ...results, ...messages].map((m) => [m.id, m]))
   const shown =
-    search || pins ? results.filter((x) => !pins || x.pinned) : messages
+    search || pins
+      ? results.filter((x) =>
+          pins === 'media' ? !!x.mime && !x.removed : !pins || x.pinned,
+        )
+      : messages
   const pin = topPin || messages.filter((x) => x.pinned).at(-1)
   const context = map.get(edit || reply)
   function jump(id: string) {
@@ -528,7 +584,8 @@ export default function Chat({
     requestAnimationFrame(() => {
       const el = document.getElementById('m' + id)
       el?.scrollIntoView({ block: 'center' })
-      el?.animate([{ opacity: 0.25 }, { opacity: 1 }], 700)
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+        el?.animate([{ opacity: 0.25 }, { opacity: 1 }], 700)
     })
   }
   return (
@@ -540,8 +597,8 @@ export default function Chat({
         ) : (
           <Heart fill="currentColor" />
         )}
-        <div className="grow truncate">
-          <h3 className="truncate">{name}</h3>
+        <div className="chatIdentity">
+          <h3>{name}</h3>
           <small>
             {!connected
               ? 'Đang kết nối…'
@@ -565,9 +622,9 @@ export default function Chat({
         </button>
         <button
           aria-label="Tin đã ghim"
-          aria-pressed={pins}
+          aria-pressed={pins === true}
           onClick={() => {
-            showPins(!pins)
+            showPins(pins !== true)
             find(false)
           }}
         >
@@ -580,27 +637,63 @@ export default function Chat({
           {alerts ? <BellRing /> : <Bell />}
         </button>
       </div>
+      <div className="chatExtras">
+        <History
+          calls={calls}
+          second={second}
+          seen={seen}
+          readCalls={readCalls}
+          redial={call.redial}
+        />
+        <button
+          className="link"
+          aria-pressed={pins === 'media'}
+          onClick={() => {
+            find(false)
+            showPins(pins === 'media' ? false : 'media')
+          }}
+        >
+          Tệp chung
+        </button>
+      </div>
       {search ? (
         <input
           className="searchchat"
           autoFocus
+          aria-label="Tìm trong cuộc trò chuyện"
           placeholder="Tìm trong cuộc trò chuyện"
           value={query}
           onChange={(e) => filter(e.target.value)}
         />
       ) : pins ? (
         <button className="strip" onClick={() => showPins(false)}>
-          Đang xem các tin đã ghim · Quay lại
+          {pins === 'media'
+            ? 'Ảnh, video và âm thanh'
+            : 'Đang xem các tin đã ghim'}{' '}
+          · Quay lại
         </button>
       ) : (
         pin && (
-          <button className="strip truncate" onClick={() => jump(pin.id)}>
+          <button
+            className="strip truncate"
+            title={summary(pin)}
+            onClick={() => jump(pin.id)}
+          >
             📌 {summary(pin)}
           </button>
         )
       )}
       <div
         className="thread"
+        style={
+          wallpaper
+            ? {
+                backgroundImage: wallpaper,
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
+              }
+            : undefined
+        }
         ref={list}
         onScroll={(e) => {
           const el = e.currentTarget
@@ -616,7 +709,8 @@ export default function Chat({
                 op: 'page',
                 before: shown[0].id,
                 query: search ? query.trim() : '',
-                pins,
+                pins: pins === true,
+                media: pins === 'media',
                 request: ++request.current,
               })
             }}
@@ -625,11 +719,11 @@ export default function Chat({
           </button>
         )}
         {!shown.length && (
-          <p className="text-center mt-12">
+          <p role="status" className="threadStatus">
             {search || pins
               ? 'Không có tin phù hợp.'
               : connected
-                ? 'Gửi người ấy một lời yêu thương ♥'
+                ? 'Gửi tin nhắn đầu tiên cho người ấy.'
                 : 'Đang mở phòng chat…'}
           </p>
         )}
@@ -648,14 +742,45 @@ export default function Chat({
                     !m.removed && emit({ op: 'react', id: m.id, emoji: '❤️' })
                   }
                   onTouchStart={(e) => {
-                    e.currentTarget.dataset.x = String(e.touches[0].clientX)
+                    const data = e.currentTarget.dataset
+                    clearTimeout(press.current)
+                    delete data.x
+                    if (
+                      e.touches.length !== 1 ||
+                      (e.target as Element).closest('video,audio')
+                    )
+                      return
+                    data.x = String(e.touches[0].clientX)
+                    data.y = String(e.touches[0].clientY)
+                    if (!m.removed)
+                      press.current = window.setTimeout(() => choose(m.id), 500)
+                  }}
+                  onTouchMove={(e) => {
+                    const el = e.currentTarget,
+                      dx = e.touches[0].clientX - Number(el.dataset.x),
+                      dy = e.touches[0].clientY - Number(el.dataset.y)
+                    if (Math.abs(dx) + Math.abs(dy) > 8)
+                      clearTimeout(press.current)
+                    if (!m.removed && Math.abs(dx) > 2 * Math.abs(dy))
+                      el.style.transform =
+                        'translateX(' + Math.max(-68, Math.min(68, dx)) + 'px)'
+                  }}
+                  onTouchCancel={(e) => {
+                    clearTimeout(press.current)
+                    e.currentTarget.style.transform = ''
                   }}
                   onTouchEnd={(e) => {
+                    clearTimeout(press.current)
+                    e.currentTarget.style.transform = ''
+                    const data = e.currentTarget.dataset
+                    const dx = e.changedTouches[0].clientX - Number(data.x)
+                    const dy = e.changedTouches[0].clientY - Number(data.y)
+                    delete data.x
                     if (
                       !m.removed &&
-                      e.changedTouches[0].clientX -
-                        Number(e.currentTarget.dataset.x) >
-                        65
+                      !e.touches.length &&
+                      Math.abs(dx) >= 60 &&
+                      Math.abs(dx) > 2 * Math.abs(dy)
                     ) {
                       quote(m.id)
                       revise('')
@@ -789,13 +914,11 @@ export default function Chat({
         })}
       </div>
       {lightbox && (
-        <button
-          className="lightbox"
-          onClick={() => zoom('')}
-          aria-label="Đóng ảnh"
-        >
-          <img src={lightbox} alt="Ảnh phóng to" />
-        </button>
+        <Modal title="Ảnh phóng to" className="lightbox" close={() => zoom('')}>
+          <button onClick={() => zoom('')} aria-label="Đóng ảnh">
+            <img src={lightbox} alt="Ảnh phóng to" />
+          </button>
+        </Modal>
       )}
       {!bottom && !search && !pins && (
         <button
@@ -931,6 +1054,7 @@ export default function Chat({
               </>
             )}
             <input
+              aria-label="Tin nhắn"
               placeholder={busy ? 'Đang gửi…' : 'Nhắn người ấy…'}
               ref={input}
               maxLength={3000}

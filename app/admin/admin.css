@@ -1,0 +1,858 @@
+.adminShell {
+  --accent: var(--brand);
+  --ink: #272432;
+  --line: #e8e6ed;
+  --muted: #635f70;
+  --soft: #faebf0;
+  --card: white;
+  --rail: 234px;
+  background: #f7f7fa;
+  color: var(--ink);
+  font: 13px/1.55 var(--sans);
+  padding: 0 0 45px var(--rail);
+  min-height: 100dvh;
+}
+.adminShell :is(h1, h2, h3, strong) {
+  font: 600 17px/1.35 var(--sans);
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  margin: 0;
+}
+.adminShell h1 {
+  font-size: 30px;
+  margin-top: 6px;
+}
+.adminShell small,
+.adminGrid span,
+.adminFoot {
+  color: var(--muted);
+  font: 12px/1.5 var(--sans);
+}
+.adminShell :is(button, select, input) {
+  border: 1px solid #e0dfe6;
+  border-radius: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+  background: white;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: inherit;
+  color: inherit;
+  margin: 0;
+  width: auto;
+}
+.adminShell input {
+  cursor: text;
+}
+.adminShell button:hover {
+  background: #f4f1f5;
+  transform: none;
+}
+.adminShell button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.adminShell .sectionPicker {
+  display: none;
+}
+.adminRail {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: var(--rail);
+  display: flex;
+  flex-direction: column;
+  padding: 32px 16px 20px;
+  background: #231f30;
+  color: white;
+  overflow: auto;
+}
+.railLogo,
+.railBottom a,
+.railBottom > div,
+.eyebrow,
+.adminWho,
+.adminHead,
+.adminTools,
+.adminFoot,
+.adminActions,
+.insights h2,
+.disk {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.railLogo {
+  font: 600 19px var(--serif);
+  letter-spacing: -0.045em;
+  margin: 0 8px 44px;
+}
+.railLogo svg {
+  color: #ff95b2;
+}
+.railLinks {
+  display: grid;
+  gap: 7px;
+}
+.railLinks button,
+.railBottom a {
+  white-space: nowrap;
+  justify-content: flex-start;
+  background: none;
+  border: 0;
+  gap: 14px;
+  padding: 13px 15px;
+  color: #c7c4d0;
+  font-weight: 500;
+}
+.railLinks button:hover,
+.railBottom a:hover {
+  color: white;
+  background: #ffffff10;
+}
+.railLinks button[aria-current] {
+  color: white;
+  background: #aa395e;
+}
+.railBottom {
+  margin-top: auto;
+  padding-top: 24px;
+}
+.railBottom > div {
+  border-top: 1px solid #ffffff24;
+  padding: 19px 5px 12px;
+}
+.railBottom span {
+  min-width: 0;
+}
+.railBottom small {
+  overflow-wrap: anywhere;
+  color: #c6bfd1;
+}
+.railBottom i,
+.adminWho i {
+  display: grid;
+  place-items: center;
+  background: #fae2eb;
+  color: #a73059;
+  font-style: normal;
+  font-weight: 600;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 50%;
+}
+.adminBody {
+  width: min(93%, 1340px);
+  margin: auto;
+}
+.adminHead {
+  justify-content: space-between;
+  padding: 32px 0 24px;
+}
+.eyebrow {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: #963658;
+  gap: 6px;
+}
+.adminGrid,
+.insights {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.adminGrid article,
+.insights section,
+.adminList,
+.adminShell dialog {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: var(--panel-radius);
+  box-shadow: 0 3px 8px #1c133405;
+}
+.adminGrid article,
+.insights section {
+  padding: 21px;
+}
+.adminGrid article {
+  color: #5c586b;
+  font-weight: 500;
+}
+.adminGrid svg {
+  width: 20px;
+  height: 20px;
+  float: right;
+  color: var(--muted);
+}
+.adminGrid strong {
+  display: block;
+  font-size: 28px;
+  margin: 9px 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+.insights {
+  grid-template-columns: 1.2fr 1fr;
+}
+.insights h2 {
+  font-size: 15px;
+}
+.insights h2 svg {
+  color: var(--accent);
+}
+.roomBar {
+  height: 12px;
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  margin: 20px 0 14px;
+  background: #efedf1;
+}
+.roomBar span,
+.legend span::before {
+  background: #b54168;
+}
+.roomBar span:nth-child(2),
+.legend span:nth-child(2)::before {
+  background: #7868c0;
+}
+.roomBar span:nth-child(3),
+.legend span:nth-child(3)::before {
+  background: #e9b46a;
+}
+.legend {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: #625e70;
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.legend span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.legend span::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.legend b {
+  font-weight: 600;
+  color: var(--ink);
+}
+.disk {
+  gap: 24px;
+}
+.disk > div:last-child {
+  flex: 1;
+}
+.disk .legend {
+  flex-direction: column;
+  margin-top: 13px;
+}
+.disk b {
+  margin-left: auto;
+}
+.usageRing {
+  width: 88px;
+  height: 88px;
+  flex: none;
+  border-radius: 50%;
+  padding: 13px;
+}
+.usageRing div {
+  width: 100%;
+  height: 100%;
+  background: white;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #605876;
+}
+.adminTools,
+.adminFoot {
+  flex-wrap: wrap;
+  padding: 19px 22px;
+}
+.adminTools h2,
+.adminFoot span {
+  margin-right: auto;
+}
+.adminTools b {
+  font-size: 12px;
+  color: var(--accent);
+  background: var(--soft);
+  border-radius: 8px;
+  padding: 3px 8px;
+  vertical-align: middle;
+}
+.adminTools label {
+  position: relative;
+  margin: 0;
+  font: inherit;
+}
+.adminTools label svg {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  color: var(--muted);
+}
+.adminTools input {
+  padding-left: 36px;
+  width: 256px;
+}
+.adminRow {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr 0.55fr 0.72fr 78px;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 22px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.adminRow.captions {
+  font-weight: 500;
+  color: #625f70;
+  padding-block: 12px;
+  background: #f8f8fb;
+  font-size: 12px;
+}
+.adminRow b {
+  font-weight: 600;
+}
+.adminRow:nth-child(3n) i {
+  color: #6253ab;
+  background: #eeeafe;
+}
+.adminRow:nth-child(3n + 1) i {
+  color: #256f63;
+  background: #dff4ed;
+}
+.adminRow em {
+  font-size: 11px;
+  font-weight: 500;
+  font-style: normal;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 16px;
+  color: #166b55;
+  background: #e7f7f1;
+}
+.adminRow em::before {
+  content: '';
+  background: currentColor;
+  border-radius: 50%;
+  width: 6px;
+  height: 6px;
+}
+.adminRow em.blocked,
+.adminShell [role='alert'] {
+  background: #ffeaef;
+  color: #a12e52;
+}
+.adminRow button {
+  font-size: 12px;
+  padding: 8px;
+  font-weight: 500;
+}
+.adminShell dialog {
+  width: min(440px, 92vw);
+  margin: auto;
+  padding: 0 clamp(16px, 4vw, 26px) 22px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.adminShell dialog::backdrop {
+  background: #21193280;
+}
+.adminShell .adminClose {
+  padding: 0;
+  width: 44px;
+  flex: none;
+}
+.adminShell dialog p {
+  margin: 14px 0;
+}
+.adminShell dialog input {
+  width: 100%;
+  margin-top: 7px;
+}
+.adminActions {
+  margin-top: 18px;
+  flex-wrap: wrap;
+}
+.adminActions button {
+  flex: auto;
+}
+.adminActions button[type='submit'] {
+  background: var(--accent);
+  color: white;
+}
+.adminList p,
+.adminShell [role='alert'] {
+  padding: 16px 22px;
+}
+.adminShell [role='alert'] a {
+  text-decoration: underline;
+}
+@media (max-width: 1220px) {
+  .adminShell {
+    --rail: 208px;
+  }
+  .adminBody {
+    width: 95%;
+  }
+  .adminGrid article,
+  .insights section {
+    padding: 16px;
+  }
+  .adminGrid svg {
+    width: 26px;
+    height: 26px;
+    padding: 4px;
+  }
+  .adminRow {
+    font-size: 12px;
+    padding: 13px;
+  }
+  .disk {
+    gap: 12px;
+  }
+  .adminGrid,
+  .insights {
+    gap: 10px;
+  }
+}
+@media (max-width: 1080px) {
+  .adminShell {
+    padding-left: 0;
+  }
+  .adminRail {
+    position: static;
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 14px;
+    padding: 17px 3% 12px;
+  }
+  .railLogo {
+    margin: 0;
+    font-size: 17px;
+  }
+  .railBottom {
+    grid-column: 2;
+    grid-row: 1;
+    padding: 0;
+  }
+  .railBottom > div {
+    display: none;
+  }
+  .railBottom a {
+    font-size: 12px;
+    padding: 0;
+    gap: 5px;
+  }
+  .adminShell .railLinks {
+    display: none;
+  }
+  .adminShell .sectionPicker {
+    grid-column: 1 / -1;
+    display: block;
+    min-height: var(--touch);
+    width: 100%;
+    color: var(--ink);
+    font-size: 16px;
+  }
+}
+@media (max-width: 800px) {
+  .adminGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .insights {
+    grid-template-columns: 1fr;
+  }
+  .adminHead {
+    padding: 20px 0;
+  }
+  .adminHead h1 {
+    font-size: 23px;
+  }
+  .adminRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 9px;
+  }
+  .adminRow.captions {
+    display: none;
+  }
+  .adminRow > span:nth-child(2) {
+    grid-row: 2;
+  }
+  .adminRow > span:nth-child(2)::before {
+    content: 'Ghép đôi · ';
+  }
+  .adminRow > span:nth-child(3) {
+    grid-row: 2;
+    grid-column: 2;
+  }
+  .adminRow > span:nth-child(4) {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .adminRow > button {
+    grid-column: 1/-1;
+  }
+  .adminTools h2,
+  .adminFoot span {
+    width: 100%;
+  }
+  .adminGrid strong {
+    font-size: 22px;
+  }
+}
+@media (max-width: 540px) {
+  .adminBody {
+    width: 92%;
+  }
+  .adminGrid article,
+  .adminTools,
+  .adminFoot,
+  .insights section {
+    padding: 13px;
+  }
+  .adminGrid svg {
+    float: none;
+    display: block;
+    margin-bottom: 7px;
+  }
+  .adminTools label,
+  .adminTools input,
+  .adminTools select {
+    width: 100%;
+  }
+  .adminShell input {
+    font-size: 16px;
+  }
+  .adminGrid span,
+  .legend {
+    font-size: 11px;
+  }
+  .usageRing {
+    width: 58px;
+    height: 58px;
+    padding: 8px;
+  }
+  .adminHead button {
+    padding: 8px;
+  }
+  .railLogo {
+    font-size: 15px;
+    gap: 5px;
+  }
+  .adminWho i {
+    display: none;
+  }
+}
+
+.adminGate {
+  padding: 10vh 5%;
+}
+.adminGate section {
+  max-width: 480px;
+  margin: auto;
+  padding: 28px;
+}
+.adminGate a,
+.adminShell .export {
+  color: var(--accent);
+  font-weight: 600;
+}
+.adminFlash,
+.logLine,
+.config {
+  padding: 18px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.adminFlash {
+  background: var(--soft);
+  border-radius: 12px;
+  margin-bottom: 16px;
+}
+.adminShell dialog input[type='checkbox'] {
+  width: auto;
+}
+.roomCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  padding: 14px;
+  gap: 12px;
+}
+.roomCards article {
+  border: 1px solid var(--line);
+  padding: 18px;
+  border-radius: 14px;
+  display: grid;
+  align-content: start;
+  gap: 9px;
+  overflow-wrap: anywhere;
+}
+.roomCards article p,
+.config p {
+  padding: 6px 0;
+}
+.roomCards article strong {
+  font-size: 14px;
+}
+.roomCards article progress {
+  max-width: 100%;
+}
+.insightsPanel {
+  margin-bottom: 18px;
+  padding: 20px;
+}
+.insightsPanel .adminTools {
+  padding: 0 0 10px;
+}
+.insightsPanel .legend {
+  justify-content: start;
+  gap: 16px;
+}
+.growth {
+  display: flex;
+  height: 136px;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+  background: repeating-linear-gradient(
+    to top,
+    #ecebf0 0 1px,
+    transparent 1px 33px
+  );
+  margin: 14px auto;
+}
+.adminShell .growth button {
+  flex: 1;
+  min-width: 0;
+  align-items: end;
+  background: none;
+  border: 0;
+  padding: 0;
+  gap: 1px;
+}
+.growth i {
+  background: #b54168;
+  flex: 1;
+  max-width: 23px;
+  border-radius: 4px 4px 0 0;
+  min-height: 1px;
+}
+.growth i + i {
+  background: #7868c0;
+}
+.adminShell .growth button:hover {
+  background: #ab365811;
+}
+.adminBody .adminGrid strong {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 660px) {
+  .adminTools .export {
+    padding: 6px;
+  }
+  .insightsPanel {
+    padding: 14px;
+  }
+}
+
+.adminShell
+  :is(input:not([type='checkbox']), button, select, .export, .railBottom a):not(
+    .growth button
+  ) {
+  min-height: var(--touch);
+  max-width: 100%;
+}
+.adminShell .adminClose {
+  display: grid;
+  place-items: center;
+}
+.adminShell
+  :is(
+    .adminHead,
+    .adminFoot,
+    .adminTools,
+    .config,
+    .adminRow,
+    .roomCards,
+    .adminGrid,
+    .insights,
+    .adminWho,
+    .railLinks
+  )
+  > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.adminShell :is(.adminHead, .adminFoot, .config, .adminTools) {
+  flex-wrap: wrap;
+}
+.adminShell .adminRow button {
+  padding-inline: 8px;
+}
+.adminShell .adminWho i,
+.adminShell .adminGrid svg {
+  flex: none;
+}
+.adminShell input[type='checkbox'] {
+  display: inline-block;
+  vertical-align: middle;
+  padding: 0;
+  margin: 0 6px 0 0;
+  width: 20px;
+  height: 20px;
+}
+.adminShell dialog select {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+}
+.adminShell .adminTools label {
+  max-width: 100%;
+}
+.adminShell .adminTools label svg {
+  pointer-events: none;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.adminShell .railLinks button {
+  white-space: normal;
+  justify-content: flex-start;
+  line-height: 1.35;
+}
+.adminShell .railLinks button:focus-visible,
+.adminRail a:focus-visible {
+  outline-color: white;
+  outline-offset: -3px;
+}
+.adminShell .adminRail {
+  padding-bottom: calc(16px + var(--safe-bottom));
+}
+.adminShell .adminList,
+.adminShell .insights section {
+  box-shadow: var(--shadow);
+}
+@media (max-width: 660px) {
+  .adminShell .adminTools .export {
+    display: inline-flex;
+    align-items: center;
+  }
+  .adminShell .adminTools input,
+  .adminShell .adminTools select {
+    width: 100%;
+    min-width: 0;
+  }
+  .adminShell .adminHead h1 {
+    font-size: 22px;
+  }
+  .adminShell .adminActions button {
+    flex: 1 1 140px;
+  }
+  .adminShell .adminGrid article {
+    padding: 12px;
+  }
+
+}
+
+.growth {
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+}
+.adminShell .growth button {
+  flex: 1 0 44px;
+  min-width: 44px;
+  scroll-snap-align: start;
+}
+.adminShell .growth button:focus-visible {
+  outline-offset: -3px;
+}
+.adminShell .adminWho > div {
+  min-width: 0;
+}
+@media (max-width: 480px) {
+  .adminShell .adminRow:not(.captions) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 14px;
+    gap: 8px;
+  }
+  .adminRow .adminWho {
+    grid-column: 1/-1;
+    grid-row: 1;
+  }
+  .adminRow > span:nth-child(2) {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+  .adminRow > span:nth-child(3) {
+    grid-row: 3;
+    grid-column: 1;
+  }
+  .adminRow > span:nth-child(4) {
+    grid-row: 3;
+    grid-column: 2;
+  }
+  .adminRow > span:nth-child(3)::before {
+    content: 'Tệp chung · ';
+  }
+}
+
+.growth {
+  height: 166px;
+  padding-bottom: 24px;
+}
+.adminShell .growth button {
+  position: relative;
+}
+.growth .period {
+  position: absolute;
+  bottom: -21px;
+  font: 500 11px var(--sans);
+  color: var(--muted);
+}
+.adminShell .growth button:is(:hover, :focus-visible) .period {
+  color: var(--accent);
+}
+
+.adminShell .adminGrid {
+  gap: 1px;
+  background: var(--line);
+  border-block: 1px solid var(--line);
+}
+.adminShell .adminGrid article {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.adminShell .railLinks {
+  justify-content: stretch;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  align-items: stretch;
+}
+@media (min-width: 1081px) {
+  .adminShell .railLinks button:is(:nth-child(2), :nth-child(7), :nth-child(9)) {
+    margin-top: 12px;
+  }
+}
+@media (max-width: 1080px) {
+  .adminShell .adminRail {
+    padding: calc(8px + var(--safe-top)) 4% 12px;
+    gap: var(--space);
+  }
+}

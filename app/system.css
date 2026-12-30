@@ -1,0 +1,366 @@
+/* Shared surfaces and controls */
+:root {
+  --brand: #a32b50;
+  --gap: clamp(12px, 1.5vw, 20px);
+  --radius: 10px;
+  --space: 8px;
+  --panel-radius: 16px;
+  --shadow: 0 2px 6px #44232e06;
+  --touch: 44px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --viewHeight: 100dvh;
+  --danger: #a22543;
+}
+.dark {
+  --danger: #ffb5c2;
+}
+body {
+  font-family: var(--sans);
+}
+:where(button, a, input, select, textarea, summary) {
+  touch-action: manipulation;
+  scroll-margin-block: 12px;
+}
+:where(button, summary, select) {
+  cursor: pointer;
+}
+:where(button, a, summary, select, input, textarea):focus-visible {
+  outline: 3px solid var(--accent, var(--brand));
+  outline-offset: 2px;
+}
+button {
+  transition:
+    background-color 0.16s,
+    color 0.16s,
+    opacity 0.16s;
+}
+button:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+@media (hover: hover) {
+  button:not(:disabled):hover {
+    filter: brightness(0.96);
+  }
+}
+:where(button, a):active {
+  opacity: 0.85;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--accent);
+  width: 1.2rem;
+  height: 1.2rem;
+  flex: none;
+  margin: 0;
+  cursor: pointer;
+}
+main select {
+  background: var(--card);
+  color: var(--ink);
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  max-width: 100%;
+}
+main
+  :is(
+    .primary,
+    .circle,
+    .link,
+    summary,
+    select,
+    .field button,
+    .feelings button,
+    .menuRow,
+    .swatches button,
+    .covers button
+  ) {
+  min-height: var(--touch);
+}
+main .circle,
+.field button,
+.composeSheet header button {
+  min-width: var(--touch);
+  min-height: var(--touch);
+}
+main .field button,
+.composeSheet header button {
+  display: grid;
+  place-items: center;
+}
+main .field {
+  padding-block: 4px;
+  padding-right: 4px;
+}
+main .field input {
+  min-height: 44px;
+}
+main summary {
+  align-content: center;
+  line-height: 1.5;
+}
+main .primary {
+  border-radius: var(--radius);
+  box-shadow: none;
+  line-height: 1.45;
+}
+main .error {
+  color: var(--danger);
+}
+main :is(.panel, .chat),
+.adminShell .adminList {
+  box-shadow: var(--shadow);
+}
+main :is(.panel, .chat) {
+  border-radius: var(--panel-radius);
+}
+main
+  :is(
+    .panel,
+    .row,
+    .flowBar,
+    .entry,
+    .grid,
+    .feelings,
+    .picker,
+    .previewStrip,
+    article,
+    .list,
+    .homeFeed
+  )
+  > * {
+  min-width: 0;
+  max-width: 100%;
+}
+main :is(.panel, .entry, article, .flowBar, .row, .people, .chatIdentity),
+dialog {
+  overflow-wrap: anywhere;
+}
+main textarea {
+  resize: vertical;
+  min-height: 6rem;
+}
+:where(.row, .feelings, .actions) button {
+  min-height: var(--touch);
+  min-width: var(--touch);
+}
+main .row .grow {
+  min-width: 0;
+}
+main .toast {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  max-width: min(96%, 640px);
+  margin: 4px auto 10px;
+  border-radius: var(--radius);
+  line-height: 1.5;
+}
+main .toast.error {
+  border-color: currentColor;
+  background: var(--card);
+  font-weight: 600;
+}
+.loadingState {
+  padding: var(--gap);
+  max-width: 30rem;
+  margin: auto;
+  color: var(--muted);
+}
+.loadingState span {
+  display: block;
+  background: var(--line);
+  height: 0.7rem;
+  margin-top: 1rem;
+  border-radius: 1rem;
+}
+.loadingState span:last-child {
+  width: 60%;
+}
+@media (prefers-reduced-motion: reduce) {
+  button,
+  .chat .bubble,
+  .pulse,
+  main * {
+    transition: none;
+    animation: none;
+  }
+}
+@media (pointer: coarse), (max-width: 860px) {
+  main :is(input, select, textarea):not([type='file']),
+  .adminShell :is(input, select, textarea) {
+    font-size: 16px;
+  }
+}
+
+/* Native dialogs share the browser top layer. Only the body of a sheet scrolls. */
+html:has(dialog[open]),
+.workspace:has(dialog[open]) {
+  overflow: hidden;
+}
+dialog[open] {
+  margin: auto;
+  color: var(--ink);
+  overscroll-behavior: contain;
+  max-width: calc(100% - 24px);
+  max-height: calc(
+    var(--viewHeight) - 24px - var(--safe-bottom) - var(--safe-top)
+  );
+  scroll-padding-block: 78px 16px;
+}
+dialog::backdrop {
+  background: #21132299;
+}
+dialog.composeSheet header,
+.dialogHeading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: nowrap;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+  height: auto;
+  width: 100%;
+  margin: 0;
+}
+dialog.composeSheet header h2,
+.dialogHeading h2 {
+  margin: 0;
+  font-size: clamp(19px, 3vw, 24px);
+}
+dialog.composeSheet header button {
+  flex: none;
+}
+dialog.composeSheet {
+  padding-inline: clamp(16px, 4vw, 24px);
+}
+dialog.composeSheet .error {
+  margin-top: 12px;
+}
+dialog:is(.lightbox, .call) {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  scroll-padding: 0;
+}
+dialog:is(.lightbox, .call)::backdrop {
+  background: #160a12ee;
+}
+dialog.lightbox {
+  width: 100%;
+  height: 100%;
+  color: white;
+}
+.lightbox > button {
+  color: white;
+  min-height: 44px;
+}
+.lightbox:not(.viewer) > button {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+.lightbox img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.viewer[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  text-align: center;
+}
+.viewer > button {
+  justify-self: end;
+  padding: 6px 16px;
+}
+.viewer .caption {
+  max-height: 16dvh;
+  overflow: auto;
+}
+.viewer button {
+  padding: 8px;
+  min-height: 44px;
+}
+.call {
+  width: min(100%, 480px);
+  text-align: center;
+}
+.call > div {
+  position: relative;
+  border-radius: var(--panel-radius);
+  background: var(--card);
+  padding: clamp(12px, 3vw, 24px);
+}
+.call video {
+  width: 100%;
+  max-height: max(80px, calc(var(--viewHeight) - 235px));
+  object-fit: contain;
+  margin: auto;
+  border-radius: var(--radius);
+}
+.call video + video {
+  position: absolute;
+  right: 7%;
+  bottom: 100px;
+  width: 24%;
+  max-height: 23dvh;
+  border: 2px solid white;
+  transform: scaleX(-1);
+}
+.call h2 {
+  font-size: 22px;
+}
+.call .circle {
+  flex: none;
+}
+@media (max-height: 450px) {
+  .call > div {
+    padding: 10px;
+  }
+  .call h2 {
+    font-size: 18px;
+    margin: 0;
+  }
+  .call video {
+    max-height: calc(var(--viewHeight) - 175px);
+  }
+  .call .flex {
+    margin-top: 6px;
+  }
+  .call video + video {
+    bottom: 76px;
+  }
+  dialog.composeSheet header,
+  .dialogHeading {
+    padding: 4px 0;
+  }
+}
+
+main .copyCode {
+  min-height: 0;
+  line-height: 1.55;
+  font-family: ui-monospace, monospace;
+  word-break: break-all;
+  white-space: pre-wrap;
+  resize: vertical;
+  background: var(--bg);
+}
+main .accountPanel .copyCode + .flowBar {
+  margin-top: 6px;
+}

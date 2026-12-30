@@ -1,3 +1,4 @@
+import { Modal } from './ui'
 import { useEffect, useRef, useState } from 'react'
 import { Phone, Video, PhoneOff, Mic, MicOff } from 'lucide-react'
 type Signal = {
@@ -28,6 +29,8 @@ export function useCall(
     clearTimeout(timer.current)
     stream.current?.getTracks().forEach((t) => t.stop())
     stream.current = null
+    if (self.current) self.current.srcObject = null
+    if (remote.current) remote.current.srcObject = null
     pc.current?.close()
     pc.current = null
     mute(false)
@@ -115,12 +118,14 @@ export function useCall(
       set(j.value.video ? 'Cuộc gọi video đến' : 'Cuộc gọi thoại đến')
     } else if (j.key === key.current) {
       if (j.signal === 'answer' && j.value?.sdp?.type === 'answer')
-        pc.current?.setRemoteDescription(j.value.sdp).catch(() => end())
+        pc.current?.setRemoteDescription(j.value.sdp).catch(() => {
+          if (key.current === j.key) end()
+        })
       if (j.signal === 'end' || j.signal === 'busy') end(false)
     }
   }
   const overlay = stage ? (
-    <section className="call" role="dialog" aria-label="Cuộc gọi">
+    <Modal title="Cuộc gọi" active={!!key.current} className="call">
       <div>
         <h2>{name}</h2>
         <p>{stage}</p>
@@ -171,7 +176,7 @@ export function useCall(
           </button>
         </div>
       </div>
-    </section>
+    </Modal>
   ) : null
   const buttons = (
     <>
@@ -191,5 +196,10 @@ export function useCall(
       </button>
     </>
   )
-  return { overlay, buttons, receive }
+  return {
+    overlay,
+    buttons,
+    receive,
+    redial: online && !stage ? (video: boolean) => start(video) : undefined,
+  }
 }

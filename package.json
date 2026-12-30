@@ -2,10 +2,11 @@
   "name": "ngay-minh-yeu",
   "private": true,
   "scripts": {
+    "admin": "node admin.cjs",
     "dev": "node server.cjs --dev",
     "build": "prisma generate && next build",
     "start": "node server.cjs",
-    "test": "node --test test.mjs chat.test.mjs domain.test.mjs"
+    "test": "node --test test.mjs chat.test.mjs domain.test.mjs admin.test.mjs"
   },
   "dependencies": {
     "next": "15.5.27",
@@ -14,7 +15,8 @@
     "lucide-react": "0.468.0",
     "@prisma/client": "6.19.0",
     "sharp": "0.35.5",
-    "ws": "8.23.0"
+    "ws": "8.23.0",
+    "yazl": "3.3.1"
   },
   "devDependencies": {
     "prisma": "6.19.0",
